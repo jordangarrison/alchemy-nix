@@ -47,7 +47,9 @@ host across all stacks and stages. Use 1–22 lowercase ASCII letters, digits
 or hyphens starting with a letter. Assign a free port from 1024 to 65535.
 The flake package needs one output with executable `bin/start`. Read `PORT`
 and listen on loopback. Use `STATE_DIRECTORY` for durable files.
-Keep the Alchemy state on the deployment machine for subsequent operations.
+The default example uses local state. Keep it on the deployment machine.
+For multiple machines or CI, follow the [PostgreSQL setup and migration
+guide](examples/postgres/README.md).
 
 ## Health checks
 

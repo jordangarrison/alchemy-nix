@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# < 2 )); then
+  echo "usage: $0 ssh-host command [args...]" >&2
+  exit 2
+fi
+host=$1
+shift
+umask 077
+dir=$(mktemp -d /tmp/alchemy-pg.XXXXXXXX)
+cleanup() {
+  ssh -S "$dir/control" -O exit -- "$host" >/dev/null 2>&1 || true
+  rm -f "$dir/control" "$dir/.s.PGSQL.5432"
+  rmdir "$dir"
+}
+trap cleanup EXIT
+ssh -fNT -M -S "$dir/control" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o ExitOnForwardFailure=yes -o ControlPersist=no \
+  -L "$dir/.s.PGSQL.5432:/run/postgresql/.s.PGSQL.5432" -- "$host"
+export STATE_DATABASE_URL="postgresql://alchemy_state@localhost/alchemy_state?host=$dir&sslmode=disable"
+"$@"
