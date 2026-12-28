@@ -4,7 +4,12 @@ import { lifecycle } from "../src/index";
 
 const props = { port: 18123, name: "demo", host: "target", package: ".#demo" };
 const path = "/nix/store/" + "a".repeat(32) + "-demo";
-const output = { storePath: path, active: true, port: 18123 };
+const output = {
+  storePath: path,
+  active: true,
+  port: 18123,
+  healthPath: "/health",
+};
 
 test("copy before activation, verify, then skip unchanged releases", async () => {
   const calls: string[] = [];
@@ -94,4 +99,37 @@ test("destroy identifies the exact deployment and leaves data to the host", asyn
     return "";
   });
   await Effect.runPromise(provider.delete({ olds: props, output } as never));
+});
+
+test("health path changes trigger deployment and reach the host", async () => {
+  const news = { ...props, healthPath: "/api/hub/health" };
+  let active = false;
+  const provider = lifecycle(async (cmd, args) => {
+    if (cmd !== "ssh") return path;
+    if (args[5] === "activate") {
+      expect(args.slice(6)).toEqual(["demo", path, "18123", news.healthPath]);
+      active = true;
+    }
+    return active
+      ? path + "\nactive\n18123\n/api/hub/health"
+      : path + "\nactive\n18123";
+  });
+  expect(
+    await Effect.runPromise(
+      provider.diff!({ olds: props, news, output } as never),
+    ),
+  ).toEqual({ action: "update" });
+  const result = await Effect.runPromise(provider.reconcile({ news } as never));
+  expect(result.healthPath).toBe(news.healthPath);
+});
+
+test("health paths reject URLs and shell syntax before SSH", async () => {
+  const provider = lifecycle(async () => "absent");
+  for (const healthPath of ["https://example.org", "/ok;true", "/bad path"]) {
+    await expect(
+      Effect.runPromise(
+        provider.read!({ olds: { ...props, healthPath } } as never),
+      ),
+    ).rejects.toThrow();
+  }
 });

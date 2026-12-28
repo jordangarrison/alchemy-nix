@@ -46,8 +46,30 @@ See [the demo stack](examples/alchemy.run.ts). Choose a unique app name per
 host across all stacks and stages. Use 1–22 lowercase ASCII letters, digits
 or hyphens starting with a letter. Assign a free port from 1024 to 65535.
 The flake package needs one output with executable `bin/start`. Read `PORT`
-and serve `GET /health` on loopback. Use `STATE_DIRECTORY` for durable files.
+and listen on loopback. Use `STATE_DIRECTORY` for durable files.
 Keep the Alchemy state on the deployment machine for subsequent operations.
+
+## Health checks
+
+The activation check sends a GET request to `127.0.0.1` on the app port.
+It defaults to `/health`. Set `healthPath` to use an existing readiness endpoint.
+
+```ts
+yield* Nix.Service("Hub", {
+  host: "demo-server",
+  name: "hub",
+  package: ".#hub",
+  port: 18124,
+  healthPath: "/api/hub/health",
+});
+```
+
+Use a path starting with a slash, up to 256 characters, with ASCII letters,
+digits, slashes, dots, underscores or hyphens. URLs and query strings are
+rejected. The probe checks HTTP success with curl, without inspecting the
+response body. Use an endpoint that returns a 4xx or 5xx when unready.
+Changing the path triggers a release. Rollback reuses the previous path.
+Update the host module and provider together before using a custom path.
 
 ## Operate directly on the host
 
@@ -59,7 +81,7 @@ sudo alchemy-nix generations demo
 sudo alchemy-nix rollback demo
 ```
 
-Status prints the store path, systemd state and port, or `absent`. Generations
+Status prints the store path, systemd state and port, followed by any custom health path, or `absent`. Generations
 lists current then previous. Rollback swaps them after a successful health
 check. Update your stack too or the next deploy can reapply the newer release.
 

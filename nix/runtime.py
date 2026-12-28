@@ -99,7 +99,7 @@ def start(name, release):
                     "2",
                     "-o",
                     "/dev/null",
-                    f"http://127.0.0.1:{release['port']}/health",
+                    f"http://127.0.0.1:{release['port']}{release.get('healthPath', '/health')}",
                 ],
                 check=False,
             ).returncode
@@ -126,9 +126,11 @@ def change(action, name, args, old):
         check(not args and len(old) == 2, "no previous generation")
         new = old[1]
     else:
-        check(action == "activate" and len(args) == 2)
-        path, port = args
+        check(action == "activate")
+        path, port, *health = args
         new = {"path": path, "port": int(port)}
+        if health and health[0] != "/health":
+            new["healthPath"] = health[0]
     if old and old[0] == new and state(name) == "active":
         return
     for other in registry.iterdir():
@@ -161,6 +163,9 @@ def change(action, name, args, old):
 
 def validate(action, args):
     check(action in ("activate", "remove", "rollback"))
+    if action == "activate" and len(args) == 4:
+        check(re.fullmatch(r"/[a-zA-Z0-9._/-]{0,255}", args[3]), "invalid health path")
+        args = args[:3]
     check(len(args) == (1 if action == "rollback" else 3))
     unit(args[0])
     if len(args) == 3:
@@ -177,7 +182,7 @@ def main(action, *args):
             "--quiet",
             "--wait",
             "--",
-            "/run/current-system/sw/bin/alchemy-nix",
+            os.environ["ALCHEMY_NIX_CLI"],
             "worker",
             action,
             *args,
@@ -224,6 +229,8 @@ def main(action, *args):
         elif action == "status":
             if releases:
                 print(releases[0]["path"], state(name), releases[0]["port"], sep="\n")
+                if "healthPath" in releases[0]:
+                    print(releases[0]["healthPath"])
             else:
                 print("absent")
         else:

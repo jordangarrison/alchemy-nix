@@ -2,13 +2,7 @@
 let
   inherit (lib) mkOption types;
   cfg = config.services.alchemy;
-  cli = pkgs.writeShellApplication {
-    name = "alchemy-nix";
-    runtimeInputs = [ pkgs.systemd pkgs.nix pkgs.curl ];
-    text = ''
-      exec ${pkgs.python3}/bin/python3 -I ${./runtime.py} "$@"
-    '';
-  };
+  cli = import ./cli.nix { inherit pkgs; };
 in {
   options.services.alchemy = {
     enable = lib.mkEnableOption "persistent Alchemy applications";

@@ -10,12 +10,14 @@ export interface Props {
   name: string;
   package: string;
   port: number;
+  healthPath?: string;
 }
 
 interface Release {
   storePath: string;
   active: boolean;
   port: number;
+  healthPath?: string;
 }
 
 export interface Service extends Resource<"Nix.Service", Props, Release> {}
@@ -33,7 +35,11 @@ function checkPath(path: string) {
 }
 
 export function lifecycle(exec: Run) {
-  function remote({ host, name, port }: Props, action: string, path?: string) {
+  function remote(
+    { host, name, port, healthPath = "/health" }: Props,
+    action: string,
+    path?: string,
+  ) {
     if (
       !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(host) ||
       !/^[a-z][a-z0-9-]{0,21}$/.test(name)
@@ -41,6 +47,8 @@ export function lifecycle(exec: Run) {
       throw new Error("Invalid SSH alias or application name");
     if (!Number.isInteger(port) || port < 1024 || port > 65535)
       throw new Error("Expected a port from 1024 to 65535");
+    if (!/^\/[a-zA-Z0-9._/-]{0,255}$/.test(healthPath))
+      throw new Error("Invalid health path");
     return exec("ssh", [
       "-oBatchMode=yes",
       host,
@@ -50,17 +58,21 @@ export function lifecycle(exec: Run) {
       action,
       name,
       ...(path ? [checkPath(path), String(port)] : []),
+      ...(action === "activate" && healthPath !== "/health"
+        ? [healthPath]
+        : []),
     ]);
   }
 
   async function inspect(props: Props) {
     const status = await remote(props, "status");
     if (status === "absent") return undefined;
-    const [path, state, port] = status.split("\n");
+    const [path, state, port, healthPath = "/health"] = status.split("\n");
     return {
       storePath: checkPath(path),
       active: state === "active",
       port: Number(port),
+      healthPath,
     };
   }
 
@@ -84,6 +96,8 @@ export function lifecycle(exec: Run) {
           action:
             output?.active &&
             output.port === news.port &&
+            (output.healthPath ?? "/health") ===
+              (news.healthPath ?? "/health") &&
             output.storePath === checkPath(path)
               ? ("noop" as const)
               : ("update" as const),
@@ -104,6 +118,8 @@ export function lifecycle(exec: Run) {
         if (
           current?.active &&
           current.port === news.port &&
+          (current.healthPath ?? "/health") ===
+            (news.healthPath ?? "/health") &&
           current.storePath === path
         )
           return current;
@@ -113,6 +129,7 @@ export function lifecycle(exec: Run) {
         if (
           !result?.active ||
           result.port !== news.port ||
+          (result.healthPath ?? "/health") !== (news.healthPath ?? "/health") ||
           result.storePath !== path
         )
           throw new Error("Release verification failed");

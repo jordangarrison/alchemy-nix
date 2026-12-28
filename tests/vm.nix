@@ -27,7 +27,11 @@ in {
     machine.wait_for_unit("multi-user.target")
     machine.succeed(cli("activate alpha ${good} 18123"))
     machine.succeed(cli("activate alpha ${good} 18123"))
-    machine.succeed(cli("activate beta ${good} 18124"))
+    machine.succeed(cli("activate beta ${good} 18124 /health"))
+    machine.fail(cli("activate gamma ${good} 18126 https://invalid"))
+    machine.succeed(cli("activate gamma ${good} 18126 /"))
+    assert machine.succeed(cli("status gamma")).splitlines()[-1] == "/"
+    machine.succeed(cli("remove gamma ${good} 18126"))
     machine.fail(cli("activate gamma ${good} 18124"))
     invocation = "systemctl show -p InvocationID --value alchemy@alpha"
     before = machine.succeed(invocation)
