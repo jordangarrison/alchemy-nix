@@ -123,14 +123,30 @@ These features are future work.
   Isolate preview hosts from production. Never run untrusted PR code with
   production deployment privileges.
 
+## Host CLI development
+
+The host CLI uses Effect CLI and Bun. Nix builds a standalone JavaScript
+bundle from `cli/main.ts` using `cli/package-lock.json`. The wrapper runs it
+from a fixed directory with a clean environment. The deployer still calls
+the same commands over SSH. Existing registry files and release roots work
+without migration.
+
+Keep the CLI dependencies aligned with the root Bun project. After changing
+`cli/package.json`, run `npm install --package-lock-only --ignore-scripts` in
+`cli/`, then run `nix build .#cli` at the repository root.
+
 ## Tests
 
 ```sh
+bun install --frozen-lockfile
+bun run build
+bun run typecheck
 bun test
 nix flake check
 ```
 
-The TypeScript tests simulate command execution. The NixOS VM check needs
+The Bun tests cover provider commands and host input validation. The VM runs
+the TypeScript checks in `tests/vm.ts` over three boots of one disk. It needs
 KVM. It boots two apps again, runs Nix garbage collection, activates a second
 NixOS configuration, tests rollback, removes one app and checks the surviving
 app and retained data after another boot.

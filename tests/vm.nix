@@ -2,64 +2,49 @@
 let
   good = import ../nix/demo.nix { inherit pkgs; };
   bad = pkgs.writeShellScriptBin "start" "exit 1";
-in {
-  name = "alchemy-release";
-  nodes.machine = {
-    imports = [ ../nix/module.nix ];
+  machine = pkgs.nixos ({ modulesPath, ... }: {
+    imports = [ (modulesPath + "/virtualisation/qemu-vm.nix") ../nix/module.nix ];
+    system.stateVersion = "25.11";
     services.alchemy = { enable = true; deployUsers = [ "deploy" ]; };
     users.users.deploy.isNormalUser = true;
-    virtualisation.additionalPaths = [ good bad ];
-    virtualisation.writableStore = true;
+    virtualisation = {
+      additionalPaths = [ good bad ];
+      writableStore = true;
+      graphics = false;
+      memorySize = 2048;
+      cores = 2;
+    };
     specialisation.rebuilt.configuration.environment.etc."rebuilt".text = "yes";
-  };
-  testScript = ''
-    def cli(args):
-        return "su - deploy -c 'sudo -n /run/current-system/sw/bin/alchemy-nix " + args + "'"
-
-    def healthy(port):
-        machine.wait_until_succeeds(f"curl -fsS http://127.0.0.1:{port}/health")
-
-    def reboot():
-        machine.shutdown()
-        machine.start()
-        machine.wait_for_unit("multi-user.target")
-
-    machine.wait_for_unit("multi-user.target")
-    machine.succeed(cli("activate alpha ${good} 18123"))
-    machine.succeed(cli("activate alpha ${good} 18123"))
-    machine.succeed(cli("activate beta ${good} 18124 /health"))
-    machine.fail(cli("activate gamma ${good} 18126 https://invalid"))
-    machine.succeed(cli("activate gamma ${good} 18126 /"))
-    assert machine.succeed(cli("status gamma")).splitlines()[-1] == "/"
-    machine.succeed(cli("remove gamma ${good} 18126"))
-    machine.fail(cli("activate gamma ${good} 18124"))
-    invocation = "systemctl show -p InvocationID --value alchemy@alpha"
-    before = machine.succeed(invocation)
-    machine.fail(cli("activate alpha ${bad} 18125"))
-    healthy(18123)
-    assert machine.succeed(invocation) != before
-    machine.succeed("touch /var/lib/alchemy-data-alpha/retained")
-    reboot()
-    healthy(18123)
-    healthy(18124)
-    machine.succeed("nix-store --gc")
-    machine.succeed("nix-store --query --roots ${good} | grep alchemy-nix/alpha-current")
-    machine.succeed("/run/current-system/specialisation/rebuilt/bin/switch-to-configuration test")
-    machine.succeed("test -f /etc/rebuilt")
-    healthy(18123)
-    healthy(18124)
-    machine.succeed(cli("activate alpha ${good} 18125"))
-    healthy(18125)
-    machine.succeed(cli("rollback alpha"))
-    healthy(18123)
-    machine.succeed(cli("list"), cli("logs alpha"), cli("generations alpha"))
-    machine.fail(cli("remove alpha ${good} 18125"))
-    machine.succeed(cli("remove alpha ${good} 18123"))
-    machine.succeed(cli("remove alpha ${good} 18123"))
-    reboot()
-    healthy(18124)
-    machine.fail("systemctl is-active alchemy@alpha")
-    machine.succeed("test -f /var/lib/alchemy-data-alpha/retained")
-    assert machine.succeed(cli("status alpha")).strip() == "absent"
-  '';
-}
+    systemd.services."serial-getty@ttyS0".enable = false;
+    systemd.services.release-test = {
+      wantedBy = [ "multi-user.target" ];
+      after = [ "alchemy-restore.service" "nix-daemon.socket" "systemd-user-sessions.service" ];
+      restartIfChanged = false;
+      unitConfig = { SuccessAction = "poweroff"; FailureAction = "poweroff"; };
+      path = [ pkgs.nix pkgs.util-linux pkgs.curl ];
+      script = ''
+        exec >/dev/ttyS0 2>&1
+        export GOOD=$(cat /tmp/shared/good)
+        export BAD=$(cat /tmp/shared/bad)
+        phase=1
+        if test -f /var/lib/test-phase; then phase=$(cat /var/lib/test-phase); fi
+        PHASE=$phase ${pkgs.bun}/bin/bun ${./vm.ts}
+        echo "$((phase + 1))" > /var/lib/test-phase
+        echo "release-phase-$phase-passed"
+      '';
+    };
+  });
+in pkgs.runCommand "alchemy-release" { requiredSystemFeatures = [ "kvm" ]; } ''
+  set -o pipefail
+  export NIX_DISK_IMAGE=$PWD/machine.qcow2
+  # Pass paths outside the system closure so the registry must root the release.
+  export SHARED_DIR=$PWD/fixtures
+  mkdir "$SHARED_DIR"
+  echo ${good} > "$SHARED_DIR/good"
+  echo ${bad} > "$SHARED_DIR/bad"
+  for phase in 1 2 3; do
+    timeout 180 ${machine.config.system.build.vm}/bin/run-*-vm | tr -d "\r" | tee boot.log
+    grep -q "release-phase-$phase-passed" boot.log
+  done
+  touch "$out"
+''
