@@ -6,11 +6,29 @@ let
 in {
   options.services.alchemy = {
     enable = lib.mkEnableOption "persistent Alchemy applications";
+    routerPort = mkOption {
+      type = types.nullOr types.port;
+      default = null;
+      description = "Loopback HTTP listener for Alchemy public endpoints. Null disables routing.";
+    };
     deployUsers = mkOption { type = types.listOf types.str; default = []; };
   };
 
   config = lib.mkIf cfg.enable {
     environment.systemPackages = [ cli ];
+    systemd.services.alchemy-router = lib.mkIf (cfg.routerPort != null) {
+      wantedBy = [ "multi-user.target" ];
+      after = [ "alchemy-restore.service" ];
+      environment.PORT = toString cfg.routerPort;
+      serviceConfig = {
+        ExecStart = "${pkgs.bun}/bin/bun --no-env-file --no-install ${import ./bundle.nix { inherit pkgs; }}/router.js";
+        Restart = "on-failure";
+        DynamicUser = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+      };
+    };
     security.sudo.extraRules = lib.optional (cfg.deployUsers != []) {
       users = cfg.deployUsers;
       commands = [{

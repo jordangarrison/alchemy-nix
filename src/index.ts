@@ -3,7 +3,9 @@ import { promisify } from "node:util";
 import { Resource } from "alchemy";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { Route, routeLifecycle } from "./endpoint.js";
+export { PublicEndpoint } from "./endpoint.js";
 
 export interface Props {
   host: string;
@@ -142,4 +144,8 @@ export function lifecycle(exec: Run) {
   });
 }
 
-export const providers = () => Provider.succeed(Service, lifecycle(run));
+export const providers = () =>
+  Layer.merge(
+    Provider.succeed(Service, lifecycle(run)),
+    Provider.succeed(Route, routeLifecycle(run)),
+  );

@@ -45,6 +45,19 @@ async function healthy(port: string) {
 const retained = "/var/lib/alchemy-data-alpha/retained";
 const invocation = () =>
   run(["systemctl", "show", "-p", "InvocationID", "--value", "alchemy@alpha"]);
+const route = ["alpha.example.org", "alpha", "a".repeat(64)];
+const routed = (host = route[0]) =>
+  run([
+    "curl",
+    "-sS",
+    "-o",
+    "/dev/null",
+    "-w",
+    "%{http_code}",
+    "-H",
+    "Host: " + host,
+    "http://127.0.0.1:18000/health",
+  ]);
 switch (phase) {
   case "1": {
     cli(["activate", "../alpha", good, "18123"], false);
@@ -52,6 +65,13 @@ switch (phase) {
     cli(["activate", "alpha", good, "18123", "/health", "extra"], false);
     cli(["activate", "alpha", good, "18123"]);
     const before = invocation();
+    cli(["route", "put", ...route]);
+    cli(["route", "put", ...route]);
+    assert.equal(routed(), "200");
+    assert.equal(routed("unknown.example.org"), "404");
+    cli(["route", "remove", route[0], "alpha", "b".repeat(64)], false);
+    cli(["route", "put", route[0], "alpha", "b".repeat(64)], false);
+    cli(["route", "put", "../escape", "alpha", route[2]], false);
     cli(["activate", "alpha", good, "18123"]);
     assert.equal(invocation(), before);
     cli(["activate", "beta", good, "18124", "/health"]);
@@ -78,6 +98,7 @@ switch (phase) {
     await healthy("18123");
     await healthy("18124");
     run(["nix-store", "--gc"]);
+    assert.equal(routed(), "200");
     assert.match(
       run(["nix-store", "--query", "--roots", good]),
       /alchemy-nix\/alpha-current/,
@@ -91,6 +112,7 @@ switch (phase) {
     await healthy("18124");
     cli(["activate", "alpha", good, "18125"]);
     await healthy("18125");
+    assert.equal(routed(), "200");
     cli(["rollback", "alpha"]);
     await healthy("18123");
     assert.match(cli(["list"]), /alpha active 18123/);
@@ -100,11 +122,16 @@ switch (phase) {
       { path: good, port: 18125 },
     ]);
     cli(["remove", "alpha", good, "18125"], false);
+    cli(["remove", "alpha", good, "18123"], false);
+    cli(["route", "remove", ...route]);
+    cli(["route", "remove", ...route]);
+    assert.equal(routed(), "404");
     cli(["remove", "alpha", good, "18123"]);
     cli(["remove", "alpha", good, "18123"]);
     break;
   }
   case "3":
+    assert.equal(routed(), "404");
     await healthy("18124");
     run(["systemctl", "is-active", "alchemy@alpha"], false);
     assert(existsSync(retained));

@@ -1,3 +1,4 @@
+import { validHostname } from "./hostname.js";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { createServer } from "node:net";
@@ -68,16 +69,21 @@ function load(name: string): Release[] {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
 }
 
-function save(name: string, releases: Release[]) {
+function save(
+  name: string,
+  value: Release[] | { name: string; owner: string },
+) {
   const file = registry + "/" + name;
-  const fd = fs.openSync(file + ".tmp", "w");
+  const tmp = registry + "/.tmp-" + name;
+  const fd = fs.openSync(tmp, "w");
   try {
-    fs.writeFileSync(fd, JSON.stringify(releases));
+    fs.writeFileSync(fd, JSON.stringify(value));
+    fs.fchmodSync(fd, 0o644);
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);
   }
-  fs.renameSync(file + ".tmp", file);
+  fs.renameSync(tmp, file);
   const dir = fs.openSync(registry, fs.constants.O_DIRECTORY);
   try {
     fs.fsyncSync(dir);
@@ -162,6 +168,14 @@ export async function change(request: Change) {
           request.port === String(current.port)),
       "stale removal",
     );
+    for (const file of fs.readdirSync(registry)) {
+      if (file.startsWith(".route-")) {
+        const binding = JSON.parse(
+          fs.readFileSync(registry + "/" + file, "utf8"),
+        );
+        check(binding.name !== name, "remove public endpoints first");
+      }
+    }
     save(name, []);
     command("systemctl", "stop", unit(name));
     unlink(`${runtime}/${name}/environment`);
@@ -235,4 +249,46 @@ export function inspect(action: "generations" | "status", name: string) {
     console.log([current.path, state(name), current.port].join("\n"));
     if (current.healthPath) console.log(current.healthPath);
   }
+}
+
+// Dot-prefixed registry entries are excluded from boot restoration.
+export function route(
+  action: string,
+  hostname: string,
+  name: string,
+  owner: string,
+) {
+  check(validHostname(hostname), "invalid hostname");
+  unit(name);
+  check(/^[a-f0-9]{64}$/.test(owner), "invalid owner");
+  const key = ".route-" + hostname;
+  check(key.length <= 250, "hostname too long");
+  const file = registry + "/" + key;
+  const previous = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, "utf8"))
+    : undefined;
+  check(
+    !previous || previous.owner === owner,
+    "hostname owned by another endpoint",
+  );
+  if (action === "remove") {
+    check(!previous || previous.name === name, "stale route removal");
+    unlink(file);
+    return;
+  }
+  if (action === "status") {
+    console.log(previous?.name ?? "-");
+    return;
+  }
+  check(action === "put");
+  check(load(name).length && state(name) === "active", "service unavailable");
+  check(stateRouter(), "endpoint router is disabled or unavailable");
+  save(key, { name, owner });
+}
+
+function stateRouter() {
+  return (
+    spawnSync("systemctl", ["is-active", "--quiet", "alchemy-router.service"])
+      .status === 0
+  );
 }

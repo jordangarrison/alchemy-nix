@@ -10,7 +10,7 @@ in pkgs.buildNpmPackage {
   npmFlags = [ "--ignore-scripts" ];
   nativeBuildInputs = [ pkgs.bun ];
   buildPhase = ''
-    bun build main.ts --target=bun --outdir="$out"
+    bun build main.ts router.ts --target=bun --outdir="$out"
   '';
   dontInstall = true;
 }

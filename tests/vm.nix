@@ -5,7 +5,7 @@ let
   machine = pkgs.nixos ({ modulesPath, ... }: {
     imports = [ (modulesPath + "/virtualisation/qemu-vm.nix") ../nix/module.nix ];
     system.stateVersion = "25.11";
-    services.alchemy = { enable = true; deployUsers = [ "deploy" ]; };
+    services.alchemy = { enable = true; routerPort = 18000; deployUsers = [ "deploy" ]; };
     users.users.deploy.isNormalUser = true;
     virtualisation = {
       additionalPaths = [ good bad ];
@@ -18,7 +18,7 @@ let
     systemd.services."serial-getty@ttyS0".enable = false;
     systemd.services.release-test = {
       wantedBy = [ "multi-user.target" ];
-      after = [ "alchemy-restore.service" "nix-daemon.socket" "systemd-user-sessions.service" ];
+      after = [ "alchemy-restore.service" "alchemy-router.service" "nix-daemon.socket" "systemd-user-sessions.service" ];
       restartIfChanged = false;
       unitConfig = { SuccessAction = "poweroff"; FailureAction = "poweroff"; };
       path = [ pkgs.nix pkgs.util-linux pkgs.curl ];

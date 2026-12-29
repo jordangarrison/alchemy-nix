@@ -29,6 +29,12 @@ This replaces the prototype's per-app module and helper. Migrate both ends
 together. Inventory old services and back up their data before migration.
 The new registry does not import old GC roots, units or state directories.
 
+## Public HTTP endpoints
+
+Use [PublicEndpoint](examples/cloudflare/README.md) to bind a hostname to a
+service and manage its Cloudflare DNS record. Routing is disabled by default.
+Existing SSH-only stacks need no tunnel or Cloudflare credentials.
+
 ## Deploy from this repository
 
 Use Bun and Nix with flakes enabled on x86_64-linux. Configure the SSH alias

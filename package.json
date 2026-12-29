@@ -9,16 +9,25 @@
   ],
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit --strict --skipLibCheck --module preserve --target ES2022 cli/*.ts tests/*.ts nix/demo.ts examples/postgres/*.ts",
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --module preserve --target ES2022 cli/*.ts tests/*.ts nix/demo.ts examples/postgres/*.ts examples/cloudflare/*.ts",
     "test": "bun test"
   },
   "peerDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "alchemy": "2.0.0-beta.88",
     "effect": "~4.2.0"
   },
+  "peerDependenciesMeta": {
+    "@alchemy.run/cloudflare": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@alchemy.run/sql": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "5",
     "@effect/platform-bun": "~4.2.0",
+    "@effect/platform-node": "4.2.2",
     "@effect/sql-pg": "4.2.2",
     "@types/bun": "^1.5.0",
     "@types/node": "^24",

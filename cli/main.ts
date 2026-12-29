@@ -8,6 +8,7 @@ import {
   check,
   command,
   inspect,
+  route,
   locked,
   unit,
   type Change,
@@ -80,6 +81,17 @@ function mutations(worker: boolean) {
 const cli = Command.make("alchemy-nix").pipe(
   Command.withSubcommands([
     ...mutations(false),
+    Command.make(
+      "route",
+      {
+        action: Argument.String("action"),
+        hostname: Argument.String("hostname"),
+        name,
+        owner: Argument.String("owner"),
+      },
+      ({ action, hostname, name, owner }) =>
+        run(() => locked(() => route(action, hostname, name, owner))),
+    ),
     Command.make("worker").pipe(Command.withSubcommands(mutations(true))),
     Command.make("list", {}, () => run(() => locked(() => all("list")))),
     Command.make("restore", {}, () => run(() => locked(() => all("restore")))),
